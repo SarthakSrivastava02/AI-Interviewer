@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+pypdf
+sqlmodel
+python-multipart
+httpx
+aiofiles
+reportlab

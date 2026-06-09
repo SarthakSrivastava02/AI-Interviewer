@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script>
+        window.onerror = function(message, source, lineno, colno, error) {
+            console.error("Intercepted error:", message, "at", source, lineno, colno);
+            const formData = new FormData();
+            formData.append("message", message);
+            formData.append("filename", source || "unknown");
+            formData.append("lineno", lineno || 0);
+            formData.append("colno", colno || 0);
+            fetch("/api/log-client-error", {
+                method: "POST",
+                body: formData
+            }).catch(err => console.error("Failed to report error:", err));
+            return false;
+        };
+        window.addEventListener("unhandledrejection", function(event) {
+            console.error("Intercepted unhandled rejection:", event.reason);
+            const formData = new FormData();
+            formData.append("message", "Unhandled Rejection: " + (event.reason ? event.reason.stack || event.reason.message || event.reason : "unknown"));
+            formData.append("filename", "promise");
+            formData.append("lineno", 0);
+            formData.append("colno", 0);
+            fetch("/api/log-client-error", {
+                method: "POST",
+                body: formData
+            }).catch(err => console.error("Failed to report error:", err));
+        });
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Interview Assistant - Mock Interview Room</title>
+    
+    <!-- Google Fonts: Outfit and Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- CSS Stylesheet -->
+    <link rel="stylesheet" href="css/style.css">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Chart.js for Dashboard Visualizations -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- MediaPipe Face Detection -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
+
+    <!-- TensorFlow.js and COCO-SSD for Electronic Device Detection -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd" crossorigin="anonymous"></script>
+</head>
+<body class="dark-mode">
+
+    <!-- App Container -->
+    <div class="app-container">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i data-lucide="cpu" class="logo-icon"></i>
+                    <span>AI Interviewer</span>
+                </div>
+            </div>
+            
+            <nav class="sidebar-menu">
+                <a href="#dashboard" class="menu-item active" id="menu-dashboard">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="#setup" class="menu-item" id="menu-setup">
+                    <i data-lucide="plus-circle"></i>
+                    <span>New Interview</span>
+                </a>
+                <a href="#prep" class="menu-item" id="menu-prep">
+                    <i data-lucide="book-open"></i>
+                    <span>Prep Assistant</span>
+                </a>
+                <a href="#settings" class="menu-item" id="menu-settings">
+                    <i data-lucide="settings"></i>
+                    <span>Configuration</span>
+                </a>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <div class="status-badge offline" id="connection-status">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Offline Mode</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            
+            <!-- Global Header -->
+            <header class="main-header">
+                <div class="header-left">
+                    <h1 id="page-title">Candidate Dashboard</h1>
+                    <p class="subtitle" id="page-subtitle">Track your prep progress and start mock interviews.</p>
+                </div>
+                <div class="header-right">
+                    <div class="api-key-badge hidden" id="api-active-badge">
+                        <i data-lucide="sparkles"></i>
+                        <span>AI Engine Active</span>
+                    </div>
+                    <button class="btn btn-primary" id="btn-header-start">
+                        <i data-lucide="play"></i>
+                        <span>New Interview</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- VIEW: DASHBOARD -->
+            <section class="app-view active" id="view-dashboard">
+                <!-- Metrics Grid -->
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-title">Average Score</span>
+                            <i data-lucide="award" class="metric-icon blue"></i>
+                        </div>
+                        <div class="metric-value" id="stat-avg-score">--%</div>
+                        <div class="metric-desc">Across all completed sessions</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-title">Interviews Taken</span>
+                            <i data-lucide="calendar" class="metric-icon purple"></i>
+                        </div>
+                        <div class="metric-value" id="stat-total-interviews">0</div>
+                        <div class="metric-desc">Mock sessions finished</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-title">Communication Pace</span>
+                            <i data-lucide="mic" class="metric-icon green"></i>
+                        </div>
+                        <div class="metric-value" id="stat-avg-wpm">-- WPM</div>
+                        <div class="metric-desc">Average speaking speed</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-title">Top Performance Domain</span>
+                            <i data-lucide="zap" class="metric-icon gold"></i>
+                        </div>
+                        <div class="metric-value" id="stat-top-role">N/A</div>
+                        <div class="metric-desc">Your highest scoring role</div>
+                    </div>
+                </div>
+
+                <!-- Charts & History Panel -->
+                <div class="dashboard-panels">
+                    <div class="panel-card chart-panel">
+                        <h3>Performance Trend</h3>
+                        <div class="chart-container">
+                            <canvas id="chart-performance-trend"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="panel-card history-panel">
+                        <h3>Interview History</h3>
+                        <div class="table-wrapper">
+                            <table class="history-table">
+                                <thead>
+                                    <tr>
+                                        <th>Role / Level</th>
+                                        <th>Date</th>
+                                        <th>Type</th>
+                                        <th>Overall Score</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="history-table-body">
+                                    <tr>
+                                        <td colspan="5" class="table-empty">No interviews conducted yet. Click "New Interview" to begin!</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW: SETUP -->
+            <section class="app-view" id="view-setup">
+                <div class="setup-container">
+                    <div class="setup-card">
+                        <h2>Interview Configuration</h2>
+                        <p class="card-desc">Configure your session preferences and upload your resume to tailor the interview.</p>
+                        
+                        <form id="form-setup-interview">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="select-role">Job Target Role</label>
+                                    <select id="select-role" required>
+                                        <option value="Software Engineering">Software Engineering</option>
+                                        <option value="Data Science">Data Science / AI</option>
+                                        <option value="Telecom">Telecom Engineering</option>
+                                        <option value="Electronics">Electronics Engineering</option>
+                                        <option value="Custom">Custom Role (Type below)...</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" id="group-custom-role" style="display:none;">
+                                    <label for="input-custom-role">Custom Job Title</label>
+                                    <input type="text" id="input-custom-role" placeholder="e.g. iOS Developer, Embedded Systems Eng">
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="select-level">Experience Level</label>
+                                    <select id="select-level" required>
+                                        <option value="Junior">Junior / Entry Level (0-2 years)</option>
+                                        <option value="Mid" selected>Mid Level (2-5 years)</option>
+                                        <option value="Senior">Senior / Tech Lead (5+ years)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="select-type">Interview Focus</label>
+                                    <select id="select-type" required>
+                                        <option value="General">Full Assessment (Technical + Behavioral + HR)</option>
+                                        <option value="Technical">Technical Only</option>
+                                        <option value="Behavioral">Behavioral Only</option>
+                                        <option value="HR">HR & Culture Fit Only</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Resume Upload Zone -->
+                            <div class="form-group">
+                                <label>Resume Upload (Optional)</label>
+                                <div class="file-drop-zone" id="resume-drop-zone">
+                                    <i data-lucide="file-text" class="drop-icon"></i>
+                                    <span class="drop-text">Drag & drop your PDF/TXT resume here, or click to browse</span>
+                                    <span class="drop-file-info" id="resume-file-info"></span>
+                                    <input type="file" id="input-resume-file" accept=".pdf,.txt" style="display:none;">
+                                </div>
+                                <p class="help-text">Parsing your resume lets the AI ask questions directly about your stack, projects, and experiences.</p>
+                            </div>
+
+                            <!-- Hardware Diagnostics setup assistant panel -->
+                            <div class="setup-hardware-panel">
+                                <div class="hardware-panel-header">
+                                    <i data-lucide="video" class="hardware-panel-icon"></i>
+                                    <h3>Camera & Microphone Verification Setup</h3>
+                                </div>
+                                <p class="help-text" style="margin-bottom: 20px;">Verify your audio and video baseline environmental checks before starting to guarantee accurate evaluations.</p>
+                                
+                                <div class="hardware-grid">
+                                    <div class="webcam-preview-wrapper">
+                                        <video id="setup-video" autoplay playsinline muted></video>
+                                        <div class="webcam-overlay-label" id="webcam-status-label-setup">Camera Access Required</div>
+                                    </div>
+                                    
+                                    <div class="diagnostics-checklist">
+                                        <div class="diagnostic-item" id="diag-camera">
+                                            <i data-lucide="help-circle" class="diag-icon muted"></i>
+                                            <span>Camera Permission: <strong id="diag-camera-val">Not Checked</strong></span>
+                                        </div>
+                                        <div class="diagnostic-item" id="diag-lighting">
+                                            <i data-lucide="help-circle" class="diag-icon muted"></i>
+                                            <span>Lighting Brightness: <strong id="diag-lighting-val">Not Checked</strong></span>
+                                        </div>
+                                        <div class="diagnostic-item" id="diag-noise">
+                                            <i data-lucide="help-circle" class="diag-icon muted"></i>
+                                            <span>Ambient Noise Level: <strong id="diag-noise-val">Not Checked</strong></span>
+                                        </div>
+                                        <div class="noise-level-indicator">
+                                            <div class="noise-level-bar" id="noise-level-bar" style="width: 0%;"></div>
+                                        </div>
+                                        <div class="noise-level-label">Noise Level Indicator</div>
+                                        
+                                        <div class="diagnostic-item" id="diag-face" style="margin-top: 8px;">
+                                            <i data-lucide="help-circle" class="diag-icon muted"></i>
+                                            <span>Face Position: <strong id="diag-face-val">Not Checked</strong></span>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <button type="button" class="btn btn-secondary btn-full" id="btn-run-diagnostics" style="margin-top: 16px;">
+                                    <i data-lucide="refresh-cw"></i>
+                                    <span>Run Environmental Diagnostics Check</span>
+                                </button>
+
+                                <div class="readiness-score-card" id="readiness-score-card" style="display: none; margin-top: 16px;">
+                                    <div class="readiness-header">
+                                        <span>Interview Readiness Score</span>
+                                        <span class="readiness-value" id="readiness-score-val">0/100</span>
+                                    </div>
+                                    <div class="readiness-progress-container">
+                                        <div class="readiness-progress-bar" id="readiness-progress-bar" style="width: 0%;"></div>
+                                    </div>
+                                    <div class="readiness-status-details" id="readiness-status-details">
+                                        Run diagnostics to evaluate setup.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="start-warning-box" id="start-warning-box" style="display: none; margin-bottom: 16px;">
+                                <i data-lucide="alert-triangle" class="warning-icon" style="stroke: var(--accent-gold); width: 20px; height: 20px;"></i>
+                                <span id="start-warning-text" style="color: var(--accent-gold); font-size: 13px;">Please complete diagnostics and verify all hardware requirements before starting.</span>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary btn-large" id="btn-begin-session" disabled>
+                                    <i data-lucide="play-circle"></i>
+                                    <span>Start Interview Session</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW: INTERVIEW -->
+            <section class="app-view" id="view-interview">
+                <div class="interview-layout">
+                    <!-- Progress Sidebar -->
+                    <div class="interview-status-card">
+                        <div class="progress-header">
+                            <span class="step-indicator" id="interview-progress-text">Question 1 of 5</span>
+                            <div class="category-badge" id="question-category">Technical</div>
+                        </div>
+                        <div class="progress-bar-container">
+                            <div class="progress-bar-fill" id="interview-progress-fill" style="width: 20%;"></div>
+                        </div>
+
+                        <!-- Candidate camera live visual feed -->
+                        <div class="interview-camera-card">
+                            <video id="interview-video" autoplay playsinline muted></video>
+                            <span class="cam-live-badge"><span class="status-dot" style="background-color: var(--danger-color); animation-duration: 1s;"></span>Webcam Recording</span>
+                        </div>
+                        
+                        <div class="timer-section">
+                            <div class="timer-label">Session Duration</div>
+                            <div class="timer-clock" id="session-timer">00:00</div>
+                        </div>
+
+                        <div class="audio-controls">
+                            <label class="switch-container">
+                                <input type="checkbox" id="check-tts" checked>
+                                <span class="slider"></span>
+                                <span class="label-text">Read Question Aloud</span>
+                            </label>
+                        </div>
+
+                        <!-- Security Monitoring Dashboard -->
+                        <div class="panel-card security-dashboard-card" style="margin-top: 15px; background: rgba(13, 16, 26, 0.6); border: 1px solid var(--border-glass); padding: 16px; border-radius: 12px;">
+                            <h4 style="display: flex; align-items: center; gap: 8px; color: var(--accent-cyan); font-size: 13px; margin: 0 0 10px 0; border-bottom: 1px solid var(--border-glass); padding-bottom: 6px;">
+                                <i data-lucide="shield-check" style="width: 14px; height: 14px;"></i>
+                                <span>Security Monitor</span>
+                            </h4>
+                            
+                            <div class="security-monitor-grid" style="display: flex; flex-direction: column; gap: 8px; font-size: 11px;">
+                                <!-- Face Monitoring -->
+                                <div class="sec-item" style="display: flex; justify-content: space-between; align-items: center;">
+                                    <span style="color: var(--text-secondary);">Face Status:</span>
+                                    <span id="sec-face-status" class="status-badge success" style="padding: 2px 8px; border-radius: 12px; font-size: 10px; background: rgba(16, 185, 129, 0.1); color: var(--accent-green); font-weight: 600;">1 Face (OK)</span>
+                                </div>
+                                
+                                <!-- Voice Monitoring -->
+                                <div class="sec-item" style="display: flex; justify-content: space-between; align-items: center;">
+                                    <span style="color: var(--text-secondary);">Voice Status:</span>
+                                    <span id="sec-voice-status" class="status-badge success" style="padding: 2px 8px; border-radius: 12px; font-size: 10px; background: rgba(16, 185, 129, 0.1); color: var(--accent-green); font-weight: 600;">Single Speaker</span>
+                                </div>
+                                
+                                <!-- Device Monitoring -->
+                                <div class="sec-item" style="display: flex; justify-content: space-between; align-items: center;">
+                                    <span style="color: var(--text-secondary);">Device Status:</span>
+                                    <span id="sec-device-status" class="status-badge success" style="padding: 2px 8px; border-radius: 12px; font-size: 10px; background: rgba(16, 185, 129, 0.1); color: var(--accent-green); font-weight: 600;">No Devices</span>
+                                </div>
+
+                                <!-- Environment Monitoring -->
+                                <div class="sec-item" style="display: flex; justify-content: space-between; align-items: center;">
+                                    <span style="color: var(--text-secondary);">Env (Light/Noise):</span>
+                                    <span id="sec-env-status" style="color: var(--text-primary); font-weight: 500;">Good / Quiet</span>
+                                </div>
+
+                                <!-- Integrity Score -->
+                                <div class="sec-item" style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed var(--border-glass); padding-top: 6px; margin-top: 2px;">
+                                    <span style="color: var(--text-secondary); font-weight: bold;">Integrity Score:</span>
+                                    <span id="sec-integrity-score" style="color: var(--accent-cyan); font-weight: bold; font-size: 12px;">100/100</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="end-early-wrapper">
+                            <button class="btn btn-secondary btn-full btn-danger-text" id="btn-end-early">
+                                <i data-lucide="log-out"></i>
+                                <span>End Session Early</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Interview Room Screen -->
+                    <div class="interview-room-screen">
+                        <!-- AI Interviewer Box -->
+                        <div class="interviewer-card">
+                            <div class="avatar-animation-area">
+                                <div class="avatar-ring ring-1" id="ring-1"></div>
+                                <div class="avatar-ring ring-2" id="ring-2"></div>
+                                <div class="avatar-core">
+                                    <i data-lucide="bot" class="ai-avatar-icon"></i>
+                                </div>
+                            </div>
+                            <div class="question-container">
+                                <h3 id="question-prompt">Preparing the session, please stand by...</h3>
+                            </div>
+                        </div>
+
+                        <!-- Candidate Recording Console -->
+                        <div class="candidate-console">
+                            <div class="waveform-container">
+                                <canvas id="waveform-canvas" width="600" height="80"></canvas>
+                                <div class="waveform-overlay" id="waveform-status-text">Click the Mic to Speak</div>
+                            </div>
+
+                            <div class="transcript-display-box" id="transcript-box" placeholder="Your live speech-to-text transcript will appear here. Click 'Start Speaking' and speak clearly into your mic.">
+                                <span class="placeholder-text">Your transcribed answer will appear here in real-time as you speak.</span>
+                            </div>
+
+                            <div class="console-actions">
+                                <button class="btn btn-round mic-btn" id="btn-mic">
+                                    <i data-lucide="mic" class="mic-icon-active"></i>
+                                </button>
+                                <div class="mic-status-label" id="mic-status-label">Mic is Off</div>
+                                
+                                <button class="btn btn-primary btn-icon-right" id="btn-next-question" disabled>
+                                    <span>Submit & Next</span>
+                                    <i data-lucide="arrow-right"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW: REPORT -->
+            <section class="app-view" id="view-report">
+                <!-- Loading Overlay -->
+                <div id="report-loading-overlay" class="loading-overlay hidden">
+                    <div class="loader-content" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;">
+                        <i data-lucide="loader" class="animate-spin loader-icon" style="width: 48px; height: 48px; color: var(--accent-cyan);"></i>
+                        <p style="font-size: 14px; color: var(--text-secondary);">Compiling comprehensive performance scorecard and AI insights...</p>
+                    </div>
+                </div>
+                <div class="report-container">
+                    
+                    <!-- Report View Navigation Tabs -->
+                    <div class="report-tabs">
+                        <button class="report-tab-btn active" data-tab="report-tab-summary">
+                            <i data-lucide="award"></i><span>Overall Performance</span>
+                        </button>
+                        <button class="report-tab-btn" data-tab="report-tab-evaluation">
+                            <i data-lucide="bar-chart-2"></i><span>Evaluation Metrics</span>
+                        </button>
+                        <button class="report-tab-btn" data-tab="report-tab-behavioral">
+                            <i data-lucide="eye"></i><span>Behavioral & Cues</span>
+                        </button>
+                        <button class="report-tab-btn" data-tab="report-tab-insights">
+                            <i data-lucide="trending-up"></i><span>Insights & Actions</span>
+                        </button>
+                        <button class="report-tab-btn" data-tab="report-tab-qa">
+                            <i data-lucide="message-square"></i><span>QA Responses</span>
+                        </button>
+                    </div>
+
+                    <!-- Tab Content: Overall Performance -->
+                    <div class="report-tab-content active" id="report-tab-summary">
+                        <div class="report-summary-card">
+                            <div class="report-score-gauge-wrapper">
+                                <div class="report-score-gauge">
+                                    <div class="score-number" id="report-overall-score">--</div>
+                                    <div class="score-label">Overall Score</div>
+                                </div>
+                                <div class="report-grade-box">
+                                    <span class="grade-label">Grade</span>
+                                    <span class="grade-val" id="report-grade-val">--</span>
+                                </div>
+                            </div>
+                            <div class="report-summary-text">
+                                <h2 id="report-header-title">Interview Evaluation Scorecard</h2>
+                                <p class="report-meta" id="report-metadata">Role: Software Engineer | Level: Mid | Date: Jun 10, 2026</p>
+                                
+                                <div class="recommendation-badge-box">
+                                    <span class="badge-label">Recruiter Recommendation:</span>
+                                    <span class="recommendation-badge" id="report-final-rec-val">--</span>
+                                </div>
+
+                                <div class="scorecard-setup-readiness" style="margin-top: 15px;">
+                                    <div class="readiness-pill-box">
+                                        <i data-lucide="shield-check" class="ready-icon"></i>
+                                        <span>Setup Readiness: <strong id="report-readiness-val">--/100</strong></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Statistics Grid -->
+                        <h3 class="section-title-small" style="margin-top: 24px; margin-bottom: 12px;">Interview Statistics</h3>
+                        <div class="stats-grid-row">
+                            <div class="stat-card-small">
+                                <div class="stat-icon-wrapper blue"><i data-lucide="clock"></i></div>
+                                <div class="stat-value-box">
+                                    <span class="stat-num" id="stat-total-duration">--</span>
+                                    <span class="stat-name">Total Duration</span>
+                                </div>
+                            </div>
+                            <div class="stat-card-small">
+                                <div class="stat-icon-wrapper green"><i data-lucide="help-circle"></i></div>
+                                <div class="stat-value-box">
+                                    <span class="stat-num" id="stat-q-asked">--</span>
+                                    <span class="stat-name">Questions Asked</span>
+                                </div>
+                            </div>
+                            <div class="stat-card-small">
+                                <div class="stat-icon-wrapper purple"><i data-lucide="check-square"></i></div>
+                                <div class="stat-value-box">
+                                    <span class="stat-num" id="stat-q-answered">--</span>
+                                    <span class="stat-name">Questions Answered</span>
+                                </div>
+                            </div>
+                            <div class="stat-card-small">
+                                <div class="stat-icon-wrapper gold"><i data-lucide="hourglass"></i></div>
+                                <div class="stat-value-box">
+                                    <span class="stat-num" id="stat-avg-response-time">--</span>
+                                    <span class="stat-name">Avg Response Time</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="feedback-block" style="margin-top: 24px;">
+                            <h4>Lead Recruiter Overall Impression</h4>
+                            <div id="report-summary-feedback" class="feedback-markdown">
+                                Generating report summary...
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab Content: Evaluation Metrics (Tech & Comm) -->
+                    <div class="report-tab-content" id="report-tab-evaluation">
+                        <div class="split-metrics-layout">
+                            <div class="panel-card">
+                                <h3>Technical Knowledge Evaluation</h3>
+                                <p class="card-desc">Assessment of conceptual mastery, system architecture logic, and coding problem-solving.</p>
+                                
+                                <div class="detailed-scores-list">
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Technical Knowledge Concept Depth</span>
+                                            <strong id="val-tech-knowledge-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill blue" id="bar-tech-knowledge-score" style="width: 0%;"></div></div>
+                                    </div>
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Problem-Solving & Logic</span>
+                                            <strong id="val-problem-solving-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill blue" id="bar-problem-solving-score" style="width: 0%;"></div></div>
+                                    </div>
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Domain-Specific Competence</span>
+                                            <strong id="val-domain-knowledge-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill blue" id="bar-domain-knowledge-score" style="width: 0%;"></div></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="panel-card">
+                                <h3>Communication & Fluency Analysis</h3>
+                                <p class="card-desc">Evaluation of candidate speaking clarity, grammatical structures, and pace consistency.</p>
+                                
+                                <div class="detailed-scores-list">
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Speaking Clarity & Enunciation</span>
+                                            <strong id="val-speaking-clarity-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill green" id="bar-speaking-clarity-score" style="width: 0%;"></div></div>
+                                    </div>
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Fluency & Coherence</span>
+                                            <strong id="val-fluency-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill green" id="bar-fluency-score" style="width: 0%;"></div></div>
+                                    </div>
+                                </div>
+
+                                <div class="qualitative-stats-block" style="margin-top: 16px;">
+                                    <div class="analysis-row-small">
+                                        <strong>Speaking Pace Analysis:</strong>
+                                        <span id="report-pace-analysis">--</span>
+                                    </div>
+                                    <div class="analysis-row-small" style="margin-top: 8px;">
+                                        <strong>Vocabulary Quality:</strong>
+                                        <span id="report-vocabulary-quality">--</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Voice Analytics Details -->
+                        <div class="panel-card" style="margin-top: 24px;">
+                            <h3>Speech & Voice Analytics</h3>
+                            <div class="stats-grid-row">
+                                <div class="stat-card-small text-only">
+                                    <span class="stat-name">Avg Speaking Speed</span>
+                                    <span class="stat-num-val" id="stat-avg-wpm">-- WPM</span>
+                                </div>
+                                <div class="stat-card-small text-only">
+                                    <span class="stat-name">Total Filler Words</span>
+                                    <span class="stat-num-val" id="stat-filler-count">-- count</span>
+                                </div>
+                            </div>
+                            <div class="filler-details-box" style="margin-top: 15px;">
+                                <strong>Filler Word Occurrences:</strong>
+                                <p id="report-filler-word-details" style="color: var(--text-secondary); font-size: 13px; margin-top: 4px;">None detected.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab Content: Behavioral & Cues -->
+                    <div class="report-tab-content" id="report-tab-behavioral">
+                        <div class="split-metrics-layout">
+                            <div class="panel-card">
+                                <h3>Facial Expression & Body Language Analysis</h3>
+                                <p class="card-desc">Assessment of focus, eye contact consistency, emotional baseline, and professional posture.</p>
+                                
+                                <div class="detailed-scores-list">
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Apparent Confidence</span>
+                                            <strong id="val-confidence-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill purple" id="bar-confidence-score" style="width: 0%;"></div></div>
+                                    </div>
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Eye Contact Maintenance</span>
+                                            <strong id="val-eye-contact-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill purple" id="bar-eye-contact-score" style="width: 0%;"></div></div>
+                                    </div>
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Attention Level Consistency</span>
+                                            <strong id="val-attention-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill purple" id="bar-attention-score" style="width: 0%;"></div></div>
+                                    </div>
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Active Engagement Stance</span>
+                                            <strong id="val-engagement-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill purple" id="bar-engagement-score" style="width: 0%;"></div></div>
+                                    </div>
+                                    <div class="score-row-item">
+                                        <div class="score-header-box">
+                                            <span>Professional Posture Cues</span>
+                                            <strong id="val-professionalism-score">0/100</strong>
+                                        </div>
+                                        <div class="breakdown-bar"><div class="breakdown-fill purple" id="bar-professionalism-score" style="width: 0%;"></div></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="panel-card">
+                                <h3>Visual Analytics Summary</h3>
+                                <div class="detailed-analytics-card">
+                                    <div class="analytic-item-row">
+                                        <span>Average Eye Contact Ratio:</span>
+                                        <strong id="stat-avg-eye-contact">--%</strong>
+                                    </div>
+                                    <div class="analytic-item-row">
+                                        <span>Average Confidence Estimate:</span>
+                                        <strong id="stat-avg-confidence">--%</strong>
+                                    </div>
+                                    <div class="analytic-item-row">
+                                        <span>Attention Consistency Ratio:</span>
+                                        <strong id="stat-attention-consistency">--%</strong>
+                                    </div>
+                                </div>
+
+                                <!-- Security Integrity Scorecard -->
+                                <div class="security-violations-log-box" style="margin-top: 20px; border-top: 1px solid var(--border-glass); padding-top: 16px;">
+                                    <div class="violations-header" style="color: var(--accent-cyan); display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                                        <div style="display: flex; align-items: center; gap: 8px;">
+                                            <i data-lucide="shield-check" style="width: 18px; height: 18px;"></i>
+                                            <strong style="font-size: 14px;">Security & Integrity</strong>
+                                        </div>
+                                        <span id="report-integrity-assessment" class="integrity-badge pass" style="padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600;">PASS</span>
+                                    </div>
+                                    
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; background: rgba(255,255,255,0.02); padding: 8px 12px; border-radius: 6px;">
+                                        <span style="font-size: 12px; color: var(--text-secondary);">Security Integrity Score:</span>
+                                        <strong id="report-integrity-score" style="font-size: 14px; color: var(--accent-cyan);">100/100</strong>
+                                    </div>
+
+                                    <div class="detailed-scores-list" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px;">
+                                        <div class="score-row-item">
+                                            <div class="score-header-box" style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px;">
+                                                <span>Face Compliance</span>
+                                                <strong id="val-face-compliance">100%</strong>
+                                            </div>
+                                            <div class="breakdown-bar" style="height: 4px; background: rgba(255,255,255,0.05); border-radius: 2px;"><div class="breakdown-fill blue" id="bar-face-compliance" style="width: 100%; height: 100%; border-radius: 2px;"></div></div>
+                                        </div>
+                                        <div class="score-row-item">
+                                            <div class="score-header-box" style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px;">
+                                                <span>Voice Compliance</span>
+                                                <strong id="val-voice-compliance">100%</strong>
+                                            </div>
+                                            <div class="breakdown-bar" style="height: 4px; background: rgba(255,255,255,0.05); border-radius: 2px;"><div class="breakdown-fill green" id="bar-voice-compliance" style="width: 100%; height: 100%; border-radius: 2px;"></div></div>
+                                        </div>
+                                        <div class="score-row-item">
+                                            <div class="score-header-box" style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px;">
+                                                <span>Device Compliance</span>
+                                                <strong id="val-device-compliance">100%</strong>
+                                            </div>
+                                            <div class="breakdown-bar" style="height: 4px; background: rgba(255,255,255,0.05); border-radius: 2px;"><div class="breakdown-fill purple" id="bar-device-compliance" style="width: 100%; height: 100%; border-radius: 2px;"></div></div>
+                                        </div>
+                                    </div>
+
+                                    <div style="color: var(--danger-color); display: flex; align-items: center; gap: 8px; margin-top: 15px;">
+                                        <i data-lucide="shield-alert" style="width: 16px; height: 16px;"></i>
+                                        <strong style="font-size: 12px;">Detailed Security Violations (<span id="stat-violations-total-count">0</span>)</strong>
+                                    </div>
+                                    <ul class="violations-list" id="report-security-violations-list" style="color: var(--text-secondary); font-size: 12px; padding-left: 15px; margin-top: 6px; display: flex; flex-direction: column; gap: 4px;">
+                                        <li>No violations logged during session.</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Behavioral timeline (Feature 2) -->
+                        <div class="panel-card" style="margin-top: 24px;">
+                            <h3>Behavioral Evolution Timeline</h3>
+                            <p class="card-desc" style="margin-bottom: 24px;">Track how your expression tags and clarity scores fluctuated per question during the session.</p>
+                            <div class="behavioral-timeline" id="report-behavioral-timeline">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab Content: Insights & Actions (Strengths/Improvement/Roadmap) -->
+                    <div class="report-tab-content" id="report-tab-insights">
+                        <div class="split-metrics-layout">
+                            <div class="panel-card strengths-card">
+                                <h3 style="color: var(--accent-green);"><i data-lucide="check-circle" style="display:inline-block; vertical-align:middle; margin-right:8px; width:20px;"></i>Candidate Strengths</h3>
+                                <div class="insights-details-content" style="margin-top: 15px;">
+                                    <div class="insight-item-small">
+                                        <strong>Technical Strengths:</strong>
+                                        <p id="insight-tech-strengths" style="margin-top: 4px; font-size: 13px; color: var(--text-secondary);">Analyzing strengths...</p>
+                                    </div>
+                                    <div class="insight-item-small" style="margin-top: 12px;">
+                                        <strong>Communication Strengths:</strong>
+                                        <p id="insight-comm-strengths" style="margin-top: 4px; font-size: 13px; color: var(--text-secondary);">Analyzing strengths...</p>
+                                    </div>
+                                    <div class="insight-item-small" style="margin-top: 12px;">
+                                        <strong>Behavioral Strengths:</strong>
+                                        <p id="insight-behavioral-strengths" style="margin-top: 4px; font-size: 13px; color: var(--text-secondary);">Analyzing strengths...</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="panel-card improvements-card">
+                                <h3 style="color: var(--danger-color);"><i data-lucide="alert-triangle" style="display:inline-block; vertical-align:middle; margin-right:8px; width:20px;"></i>Areas for Improvement</h3>
+                                <div class="insights-details-content" style="margin-top: 15px;">
+                                    <div class="insight-item-small">
+                                        <strong>Technical Gaps:</strong>
+                                        <p id="insight-weak-tech" style="margin-top: 4px; font-size: 13px; color: var(--text-secondary);">Analyzing gaps...</p>
+                                    </div>
+                                    <div class="insight-item-small" style="margin-top: 12px;">
+                                        <strong>Speech Fluency Issues:</strong>
+                                        <p id="insight-comm-issues" style="margin-top: 4px; font-size: 13px; color: var(--text-secondary);">Analyzing gaps...</p>
+                                    </div>
+                                    <div class="insight-item-small" style="margin-top: 12px;">
+                                        <strong>Confidence Issues:</strong>
+                                        <p id="insight-confidence-issues" style="margin-top: 4px; font-size: 13px; color: var(--text-secondary);">Analyzing gaps...</p>
+                                    </div>
+                                    <div class="insight-item-small" style="margin-top: 12px;">
+                                        <strong>Visual Framing Issues:</strong>
+                                        <p id="insight-behavioral-issues" style="margin-top: 4px; font-size: 13px; color: var(--text-secondary);">Analyzing gaps...</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Recommendations Roadmap -->
+                        <div class="panel-card roadmap-block" style="margin-top: 24px; background: rgba(251, 191, 36, 0.03); border-color: rgba(251, 191, 36, 0.2);">
+                            <h3 style="color: var(--accent-gold);"><i data-lucide="compass" style="display:inline-block; vertical-align:middle; margin-right:8px; width:20px;"></i>Personalized Roadmap & Recommendations</h3>
+                            
+                            <div class="roadmap-insights-container" style="margin-top: 16px;">
+                                <div class="roadmap-node-insight">
+                                    <strong>Learning Roadmap:</strong>
+                                    <p id="insight-roadmap" style="color: var(--text-secondary); font-size: 13px; margin-top: 4px; line-height: 1.5; white-space: pre-wrap;"></p>
+                                </div>
+                                <div class="roadmap-node-insight" style="margin-top: 15px;">
+                                    <strong>Practice Drills Suggestions:</strong>
+                                    <p id="insight-practice" style="color: var(--text-secondary); font-size: 13px; margin-top: 4px; line-height: 1.5; white-space: pre-wrap;"></p>
+                                </div>
+                                <div class="roadmap-node-insight" style="margin-top: 15px;">
+                                    <strong>Execution Tips:</strong>
+                                    <p id="insight-tips" style="color: var(--text-secondary); font-size: 13px; margin-top: 4px; line-height: 1.5; white-space: pre-wrap;"></p>
+                                </div>
+                                <div class="roadmap-node-insight" style="margin-top: 15px;">
+                                    <strong>Recommended Study Resources:</strong>
+                                    <p id="insight-resources" style="color: var(--text-secondary); font-size: 13px; margin-top: 4px; line-height: 1.5; white-space: pre-wrap;"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab Content: QA Responses Detail -->
+                    <div class="report-tab-content" id="report-tab-qa">
+                        <div class="report-details-section">
+                            <h3>Detailed Question-by-Question Breakdown</h3>
+                            <div class="qa-breakdown-list" id="report-qa-list">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Report Actions Section -->
+                    <div class="report-actions" style="margin-top: 24px; display: flex; gap: 12px; justify-content: flex-start;">
+                        <button class="btn btn-secondary" id="btn-report-dashboard">
+                            <i data-lucide="arrow-left"></i>
+                            <span>Return to Dashboard</span>
+                        </button>
+                        <button class="btn btn-primary" id="btn-export-pdf">
+                            <i data-lucide="download"></i>
+                            <span>Export PDF Report</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+                </div>
+            </section>
+
+            <!-- VIEW: PREPARATION ASSISTANT -->
+            <section class="app-view" id="view-prep">
+                <div class="prep-layout">
+                    <!-- Sidebar settings card -->
+                    <div class="prep-options-card">
+                        <h3>Plan Parameters</h3>
+                        <p class="card-desc">Configure the timeline and target parameters to generate a study roadmap.</p>
+                        
+                        <form id="form-prep-study-plan">
+                            <div class="form-group">
+                                <label for="prep-role">Target Role</label>
+                                <select id="prep-role" required>
+                                    <option value="Software Engineering">Software Engineering</option>
+                                    <option value="Data Science">Data Science / AI</option>
+                                    <option value="Telecom">Telecom Engineering</option>
+                                    <option value="Electronics">Electronics Engineering</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="prep-level">Target Level</label>
+                                <select id="prep-level" required>
+                                    <option value="Junior">Junior (0-2 years)</option>
+                                    <option value="Mid" selected>Mid Level (2-5 years)</option>
+                                    <option value="Senior">Senior (5+ years)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="prep-timeline">Study Timeline</label>
+                                <select id="prep-timeline" required>
+                                    <option value="3 Days">Quick Prep (3 Days)</option>
+                                    <option value="1 Week" selected>Short Prep (1 Week)</option>
+                                    <option value="2 Weeks">Standard Prep (2 Weeks)</option>
+                                    <option value="4 Weeks">Extended Prep (4 Weeks)</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-full" id="btn-generate-prep">
+                                <i data-lucide="sparkles"></i>
+                                <span>Generate Study Plan</span>
+                            </button>
+                        </form>
+                        
+                        <!-- Historical plans list -->
+                        <div class="historical-plans-section" style="margin-top: 30px; border-top: 1px solid var(--border-glass); padding-top: 20px;">
+                            <h4>Previous Roadmaps</h4>
+                            <div class="historical-plans-list" id="historical-plans-list-container">
+                                <span class="placeholder-text" style="font-size: 12px;">No plans generated yet.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Main prep dashboard panel -->
+                    <div class="prep-main-panel">
+                        <!-- Horizontal Tabs -->
+                        <div class="prep-tabs">
+                            <button class="prep-tab-btn active" data-tab="prep-tab-schedule">
+                                <i data-lucide="calendar"></i><span>Study Roadmap</span>
+                            </button>
+                            <button class="prep-tab-btn" data-tab="prep-tab-skillgap">
+                                <i data-lucide="git-pull-request"></i><span>JD Skill-Gap Analyzer</span>
+                            </button>
+                        </div>
+
+                        <!-- Tab 1: Roadmap Schedule -->
+                        <div class="prep-tab-content active" id="prep-tab-schedule">
+                            <div class="panel-card">
+                                <h3 id="study-plan-title">Generated Study Schedule</h3>
+                                <p class="card-desc" id="study-plan-desc">Enter your target parameters to build a tailored interview roadmap.</p>
+                                
+                                <div class="study-plan-timeline" id="study-plan-timeline-container">
+                                    <div class="table-empty">No roadmap generated yet. Complete the configuration on the left and click "Generate Study Plan".</div>
+                                </div>
+                                
+                                <div class="study-plan-rec-block hidden" id="study-plan-rec-container">
+                                    <h4>Actionable Recommendations</h4>
+                                    <ul id="study-plan-recs-list"></ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tab 2: Skill-Gap Analyzer -->
+                        <div class="prep-tab-content" id="prep-tab-skillgap">
+                            <div class="panel-card">
+                                <h3>Job Description Skill-Gap Analyzer</h3>
+                                <p class="card-desc">Paste the job description of your target role. We will perform a semantic comparison against your resume to flag missing items.</p>
+                                
+                                <div class="form-group">
+                                    <label for="textarea-jd">Job Description Text</label>
+                                    <textarea id="textarea-jd" rows="8" placeholder="Paste the target Job Description description detail here..."></textarea>
+                                </div>
+                                
+                                <button type="button" class="btn btn-primary" id="btn-run-skillgap">
+                                    <i data-lucide="target"></i>
+                                    <span>Run Skill-Gap Analysis</span>
+                                </button>
+
+                                <div class="skillgap-results-block hidden" id="skillgap-results-container" style="margin-top: 30px;">
+                                    <div class="skillgap-grids">
+                                        <div class="skills-card">
+                                            <div class="skills-header green"><i data-lucide="check-circle"></i><span>Matched Skills</span></div>
+                                            <ul class="skills-list" id="skillgap-matched-list"></ul>
+                                        </div>
+                                        <div class="skills-card">
+                                            <div class="skills-header red"><i data-lucide="x-circle"></i><span>Missing Gaps</span></div>
+                                            <ul class="skills-list" id="skillgap-missing-list"></ul>
+                                        </div>
+                                    </div>
+                                    <div class="skillgap-feedback-card" style="margin-top: 20px;">
+                                        <h4>Bridging Recommendations</h4>
+                                        <p id="skillgap-feedback-desc"></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW: CONFIGURATION / SETTINGS -->
+            <section class="app-view" id="view-settings">
+                <div class="setup-container">
+                    <div class="setup-card">
+                        <h2>API & Engine Configuration</h2>
+                        <p class="card-desc">Activate the advanced Gemini AI engine for rich scoring, resume-based interviewing, and detailed feedbacks.</p>
+                        
+                        <div class="settings-form">
+                            <div class="form-group">
+                                <label for="input-api-key">Gemini API Key</label>
+                                <div class="api-key-input-wrapper">
+                                    <input type="password" id="input-api-key" placeholder="Enter your gemini-1.5-flash compatible API key">
+                                    <button class="btn btn-secondary btn-icon" id="btn-toggle-key">
+                                        <i data-lucide="eye"></i>
+                                    </button>
+                                </div>
+                                <p class="help-text">Your API key is stored locally in your browser's LocalStorage and is never shared elsewhere. You can obtain a free Gemini API key from Google AI Studio.</p>
+                            </div>
+
+                            <div class="settings-status-card" id="settings-status-box">
+                                <div class="settings-status-header">
+                                    <i data-lucide="info" class="info-icon"></i>
+                                    <span id="settings-engine-status-title">Running in Offline Mode</span>
+                                </div>
+                                <p id="settings-engine-status-desc">Currently, questions and metrics are evaluated locally. Add your API key above to unlock realistic follow-ups, resume parsing matching, and qualitative sentence critiques.</p>
+                            </div>
+
+                            <div class="form-actions">
+                                <button class="btn btn-primary" id="btn-save-settings">
+                                    <i data-lucide="save"></i>
+                                    <span>Save API Configuration</span>
+                                </button>
+                                <button class="btn btn-secondary" id="btn-clear-settings">
+                                    <span>Reset to Local Mode</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Security Violation Overlay -->
+    <div class="interview-violation-overlay hidden" id="violation-overlay">
+        <div class="violation-modal">
+            <i data-lucide="shield-alert" class="violation-icon"></i>
+            <h2>Security Violation Detected</h2>
+            <p id="violation-message">Multiple faces or no candidate detected in the camera frame. The interview has been paused automatically to ensure integrity.</p>
+            <div class="violation-status" id="violation-status-text">Status: Monitoring Frame...</div>
+        </div>
+    </div>
+
+    <script src="js/dashboard.js?v=2"></script>
+    <script src="js/audio.js?v=2"></script>
+    <script src="js/video.js?v=2"></script>
+    <script src="js/app.js?v=2"></script>
+</body>
+</html>
